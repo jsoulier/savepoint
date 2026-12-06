@@ -5,7 +5,7 @@
 #include <savepoint/id.hpp>
 #include <savepoint/log.hpp>
 #include <savepoint/profile.hpp>
-#include <savepoint/traits.hpp>
+#include <savepoint/meta.hpp>
 #include <savepoint/version.hpp>
 #include <savepoint/visitor.hpp>
 

@@ -5,7 +5,7 @@
 #include <savepoint/log.hpp>
 #include <savepoint/polymorph.hpp>
 #include <savepoint/profile.hpp>
-#include <savepoint/traits.hpp>
+#include <savepoint/meta.hpp>
 #include <savepoint/version.hpp>
 
 #include <algorithm>
@@ -517,6 +517,50 @@ public:
             DebugPop();
         }
     }
+
+#ifdef SAVEPOINT_REFLECTION
+    /**
+     * @brief Visit members using C++26 reflection.
+     *
+     * @tparam T The type to serialize.
+     * @tparam Args The types of the args.
+     * @param item The item to serialize.
+     * @param version The version required to deserialize.
+     * @param args The args for default initialization.
+     */
+    template<SavepointIsReflectable T, typename... Args>
+    void operator()(T& item, SavepointVersion version = {}, Args&&... args)
+    {
+        if (TryVisit(item, version, std::forward<Args>(args)...))
+        {
+            DebugPush(item);
+            static constexpr uint32_t kHash = SavepointHash<T>();
+            uint32_t hash = kHash;
+            operator()(hash);
+            if (HasError())
+            {
+                DebugPop();
+                return;
+            }
+#ifdef SAVEPOINT_VALIDATION
+            if (IsReading() && hash != kHash)
+            {
+                // TODO: should try to handle it rather then failing
+                SavepointLog(std::format("Reflection mismatch: expected {} ({}), got {}", SavepointTypeName<T>::kValue, kHash, hash));
+                SetError();
+                DebugPop();
+                return;
+            }
+#endif
+            static constexpr auto kMembers = std::define_static_array(std::meta::nonstatic_data_members_of(^^T, std::meta::access_context::current()));
+            template for (constexpr auto member : kMembers)
+            {
+                operator()(item.[:member:]);
+            }
+            DebugPop();
+        }
+    }
+#endif
 
     /**
      * @brief Serialize using the item's stream operators.
