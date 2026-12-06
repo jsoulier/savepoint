@@ -12,6 +12,6 @@
 #include <savepoint/profile.hpp>
 #include <savepoint/std.hpp>
 #include <savepoint/stream.hpp>
-#include <savepoint/traits.hpp>
+#include <savepoint/meta.hpp>
 #include <savepoint/version.hpp>
 #include <savepoint/visitor.hpp>

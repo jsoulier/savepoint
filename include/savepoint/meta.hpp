@@ -9,6 +9,9 @@
 #include <cstdint>
 #include <istream>
 #include <limits>
+#ifdef SAVEPOINT_REFLECTION
+#include <meta>
+#endif
 #include <memory>
 #include <optional>
 #include <ostream>
@@ -248,6 +251,11 @@ concept SavepointIsCopyableRange = std::ranges::contiguous_range<T> && Savepoint
 template<typename T>
 concept SavepointIsEntity = std::is_base_of_v<SavepointEntity, T> || SavepointIsPolymorphPointer<T, SavepointEntity>;
 
+#ifdef SAVEPOINT_REFLECTION
+template<typename T>
+concept SavepointIsReflectable = SavepointIsVisitable<T> && std::is_class_v<T> && !SavepointHasFreeVisit<T> && !SavepointHasMemberVisit<T> && !SavepointHasStreamOperators<T>;
+#endif
+
 // Type name with optional overrides for readability
 template<typename T>
 struct SavepointTypeName { static constexpr std::string_view kValue = SavepointTypeNameOf<T>(); };
@@ -261,20 +269,62 @@ template<>
 struct SavepointTypeName<std::string_view> { static constexpr std::string_view kValue = "std::string_view"; };
 
 // https://en.wikipedia.org/wiki/Fowler%E2%80%93Noll%E2%80%93Vo_hash_function
-[[nodiscard]] constexpr uint32_t SavepointTypeNameHash(std::string_view name)
+inline constexpr uint32_t kSavepointHashSeed = 2166136261u;
+inline constexpr uint32_t kSavepointHashPrime = 16777619u;
+
+[[nodiscard]] consteval uint32_t SavepointHash(std::string_view value, uint32_t hash)
 {
-    uint32_t hash = 2166136261u;
-    for (char c : name)
+    for (char c : value)
     {
         hash ^= static_cast<uint8_t>(c);
-        hash *= 16777619u;
+        hash *= kSavepointHashPrime;
     }
     return hash;
 }
 
+[[nodiscard]] consteval uint32_t SavepointHash(uint64_t value, uint32_t hash)
+{
+    for (size_t i = 0; i < sizeof(value); i++)
+    {
+        hash ^= (value >> (i * 8)) & 0xff;
+        hash *= kSavepointHashPrime;
+    }
+    return hash;
+}
+
+#ifdef SAVEPOINT_REFLECTION
+template<typename T>
+[[nodiscard]] consteval uint32_t SavepointHash()
+{
+    using ValueT = std::remove_cv_t<T>;
+    uint32_t hash = kSavepointHashSeed;
+    std::string_view name = std::meta::display_string_of(^^ValueT);
+    hash = SavepointHash(name.size(), hash);
+    hash = SavepointHash(name, hash);
+    hash = SavepointHash(sizeof(ValueT), hash);
+    hash = SavepointHash(alignof(ValueT), hash);
+    static constexpr auto kMembers = std::define_static_array(std::meta::nonstatic_data_members_of(^^ValueT, std::meta::access_context::current()));
+    hash = SavepointHash(kMembers.size(), hash);
+    template for (constexpr auto member : kMembers)
+    {
+        std::meta::member_offset offset = std::meta::offset_of(member);
+        std::string_view memberName = std::meta::display_string_of(member);
+        std::string_view memberType = std::meta::display_string_of(std::meta::type_of(member));
+        hash = SavepointHash(memberName.size(), hash);
+        hash = SavepointHash(memberName, hash);
+        hash = SavepointHash(memberType.size(), hash);
+        hash = SavepointHash(memberType, hash);
+        hash = SavepointHash(offset.bytes, hash);
+        hash = SavepointHash(offset.bits, hash);
+        hash = SavepointHash(std::meta::bit_size_of(member), hash);
+    }
+    return hash;
+}
+#endif
+
 // Get the type as a hash
 template<typename T>
-[[nodiscard]] constexpr uint32_t SavepointTypeID()
+[[nodiscard]] consteval uint32_t SavepointTypeID()
 {
     static constexpr std::string_view name = SavepointTypeName<T>::kValue;
     if constexpr (name.empty())
@@ -283,8 +333,7 @@ template<typename T>
     }
     else
     {
-        static constexpr uint32_t hash = SavepointTypeNameHash(name);
-        return hash;
+        return SavepointHash(name, kSavepointHashSeed);
     }
 }
 

@@ -3,7 +3,7 @@
 #include <savepoint/fwd.hpp>
 #include <savepoint/log.hpp>
 #include <savepoint/polymorph.hpp>
-#include <savepoint/traits.hpp>
+#include <savepoint/meta.hpp>
 #include <savepoint/visitor.hpp>
 
 #include <algorithm>

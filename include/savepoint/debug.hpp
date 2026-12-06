@@ -1,7 +1,7 @@
 #pragma once
 
 #include <savepoint/fwd.hpp>
-#include <savepoint/traits.hpp>
+#include <savepoint/meta.hpp>
 
 #include <cstdint>
 #include <string>
